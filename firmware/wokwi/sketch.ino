@@ -2,12 +2,13 @@
 #include <SoftwareSerial.h>
 
 // =========================================================================
-// AgroFlow AI — Version 3.0 (Dual-Rail Hybrid Power + Relay K2 Automation)
-// Architecture: 
-//   - Rail 1 (USB): Arduino Uno, TDS (A0), Soil (A1), HC-05 (10,11), Relay Logic (7,8)
-//   - Rail 2 (5.22V Adapter): SG90 Servo (Pin 3), 5V Submersible Pump (K2 Relay)
-// Cycle Flow:
-//   Schedule Start -> Pump ON 5s -> Pump OFF 5s -> 2-min TDS Sampling -> Decisive Valve
+// AgroFlow AI — Version 3.1 (Continuous Exhibition Loop Edition)
+// Flow when Start ('1') is pressed (repeats until End ('0') is pressed):
+//   1. Pump ON for 5 sec
+//   2. Pump OFF for 5 sec & Catch TDS Data (Servo stays resting)
+//   3. Fix Servo based on TDS (>=490 -> 90° Bio-Filter | <490 -> 0° Direct Crop)
+//   4. Hold 5 sec -> Auto-Repeat Loop until End!
+//   * Soil Moisture stays 100% ALWAYS LIVE & DYNAMIC!
 // =========================================================================
 
 // --- Pin Definitions ---
@@ -15,13 +16,13 @@ const int PIN_TDS         = A0; // Analog TDS Sensor
 const int PIN_SOIL        = A1; // Capacitive Soil Moisture Sensor (ALWAYS 100% LIVE)
 const int PIN_SERVO       = 3;  // SG90 Servo Diverter (PWM)
 const int PIN_RELAY_MAIN  = 7;  // Relay Channel 1 (IN1)
-const int PIN_RELAY_K2    = 8;  // Relay Channel 2 (IN2 - K2 Screw Terminal for Pump)
+const int PIN_RELAY_K2    = 8;  // Relay Channel 2 / Single Relay (IN)
 const int PIN_BT_RX       = 10; // HC-05 TX
 const int PIN_BT_TX       = 11; // HC-05 RX
 
 // --- Relay Polarity (Songle Relays are Active-LOW) ---
-const int RELAY_ACTIVE    = LOW;   // Relay Energized -> COM connects to NO -> Pump ON
-const int RELAY_INACTIVE  = HIGH;  // Relay De-energized -> COM disconnected -> Pump OFF
+const int RELAY_ACTIVE    = LOW;   // Relay ON -> Pump ON
+const int RELAY_INACTIVE  = HIGH;  // Relay OFF -> Pump OFF
 
 SoftwareSerial btSerial(PIN_BT_RX, PIN_BT_TX);
 
@@ -33,21 +34,21 @@ bool servoMoving               = false;
 unsigned long servoMoveEndTime = 0;
 unsigned long lastTelemetryTime = 0;
 
-// --- AUTOMATION CYCLE STATES ---
+// --- CONTINUOUS AUTOMATION LOOP STATES ---
 enum AutomationStage {
-  STAGE_IDLE,       // Resting, waiting for schedule or command
-  STAGE_PUMP_ON,    // Pump runs for 5 seconds
-  STAGE_PUMP_OFF,   // Pump rests for 5 seconds (water settling)
-  STAGE_SAMPLING,   // 2-minute (120s) silent TDS sampling (Servo at 0°)
-  STAGE_LOCKED      // Final decided state (Servo locked at 0° or 90°)
+  STAGE_IDLE,       // Waiting for Start ('1')
+  STAGE_PUMP_ON,    // Step 1: Pump runs for 5 seconds
+  STAGE_PUMP_OFF,   // Step 2: Pump stops for 5 seconds & TDS catches data
+  STAGE_HOLD        // Step 3: Servo fixed at decided angle for 5 seconds, then loops!
 };
 
 AutomationStage currentStage   = STAGE_IDLE;
 unsigned long stageStartTime   = 0;
+bool loopActive                = false;
 
-const unsigned long DURATION_PUMP_ON  = 5000;   // 5 seconds
-const unsigned long DURATION_PUMP_OFF = 5000;   // 5 seconds
-const unsigned long DURATION_SAMPLING = 120000; // 2 minutes (120,000 ms)
+const unsigned long DURATION_PUMP_ON  = 5000; // 5 seconds Pump ON
+const unsigned long DURATION_PUMP_OFF = 5000; // 5 seconds Pump OFF + TDS Catch
+const unsigned long DURATION_HOLD     = 5000; // 5 seconds Hold before next cycle
 
 int lockedTDS                  = 0;
 bool isLocked                  = false;
@@ -63,12 +64,12 @@ void moveServoSmoothly(int targetAngle) {
       diverterServo.attach(PIN_SERVO);
     }
     diverterServo.write(currentServoAngle);
-    servoMoveEndTime = millis() + 500;
+    servoMoveEndTime = millis() + 600;
     servoMoving = true;
   }
 }
 
-// --- Relay Pump Control (Triggers K2 on Pin 8, and Pin 7 for safety) ---
+// --- Relay Pump Control ---
 void setPumpState(bool turnOn) {
   mainPumpActive = turnOn;
   int state = turnOn ? RELAY_ACTIVE : RELAY_INACTIVE;
@@ -81,52 +82,54 @@ void broadcastMessage(const String& msg) {
   btSerial.println(msg);
 }
 
-// --- Start Full Exhibition Cycle: Pump 5s ON -> 5s OFF -> 2-min Sampling ---
+// --- Start Continuous Loop ---
 void startFullCycle() {
+  loopActive = true;
   currentStage = STAGE_PUMP_ON;
   stageStartTime = millis();
   isLocked = false;
-  moveServoSmoothly(0); // Servo stays idle at 0°
-  setPumpState(true);   // Start Pump
-  broadcastMessage(F("{\"status\":\"CYCLE_STARTED\",\"step\":\"PUMP_ON_5S\",\"pump\":1}"));
+  moveServoSmoothly(0); // Reset servo to 0° at cycle start
+  setPumpState(true);   // Start Pump for 5s
+  broadcastMessage(F("{\"status\":\"LOOP_STARTED\",\"step\":\"PUMP_ON_5S\",\"pump\":1}"));
 }
 
-// --- Stop Cycle / Home System ---
+// --- Stop Loop Completely (End pressed) ---
 void stopCycle() {
+  loopActive = false;
   currentStage = STAGE_IDLE;
   setPumpState(false);
   moveServoSmoothly(0);
   isLocked = false;
-  broadcastMessage(F("{\"status\":\"CYCLE_STOPPED\",\"pump\":0,\"servo\":0}"));
+  broadcastMessage(F("{\"status\":\"LOOP_STOPPED\",\"pump\":0,\"servo\":0}"));
 }
 
 void processCommand(String cmd) {
   cmd.trim();
   if (cmd.length() == 0) return;
 
-  // 1. Start Schedule / Full Cycle
-  if (cmd == "CMD:SCHEDULE:START" || cmd == "CMD_START" || cmd == "start" || cmd == "START" || cmd == "p" || cmd == "1") {
+  // 1. Start Schedule / Continuous Loop
+  if (cmd == "1" || cmd == "CMD:SCHEDULE:START" || cmd == "CMD_START" || cmd == "start" || cmd == "START" || cmd == "p" || cmd == "r" || cmd == "R" || cmd == "CMD:REFRESH") {
     startFullCycle();
   }
-  // 2. Stop Schedule
-  else if (cmd == "CMD:SCHEDULE:END" || cmd == "CMD_STOP" || cmd == "stop" || cmd == "STOP" || cmd == "0") {
+  // 2. End Schedule / Stop Loop
+  else if (cmd == "0" || cmd == "CMD:SCHEDULE:END" || cmd == "CMD_STOP" || cmd == "stop" || cmd == "STOP") {
     stopCycle();
   }
-  // 3. 'r' = Refresh / Re-run Cycle
-  else if (cmd == "r" || cmd == "R" || cmd == "CMD:REFRESH" || cmd == "CMD:RESET") {
-    startFullCycle();
-  }
-  // 4. Manual Servo 90° (Bio-Filter)
+  // 3. Manual Servo 90°
   else if (cmd == "s" || cmd == "S" || cmd == "CMD:VALVE:90") {
-    currentStage = STAGE_LOCKED;
+    loopActive = false;
+    currentStage = STAGE_IDLE;
+    setPumpState(false);
     isLocked = true;
     lockedTDS = 650;
     moveServoSmoothly(90);
     broadcastMessage(F("{\"ack\":\"VALVE\",\"angle\":90,\"path\":\"BIO_FILTER\"}"));
   }
-  // 5. Manual Servo 0° (Clean Crop)
+  // 4. Manual Servo 0°
   else if (cmd == "c" || cmd == "C" || cmd == "CMD:VALVE:0") {
-    currentStage = STAGE_LOCKED;
+    loopActive = false;
+    currentStage = STAGE_IDLE;
+    setPumpState(false);
     isLocked = true;
     lockedTDS = 45;
     moveServoSmoothly(0);
@@ -137,20 +140,17 @@ void processCommand(String cmd) {
 void setup() {
   Serial.begin(9600);
   btSerial.begin(9600);
-  Serial.setTimeout(50);
-  btSerial.setTimeout(50);
+  Serial.setTimeout(25);
+  btSerial.setTimeout(25);
 
-  // Initialize Relay Pins - Songle Active-LOW starts HIGH (OFF)
   pinMode(PIN_RELAY_K2, OUTPUT);
   pinMode(PIN_RELAY_MAIN, OUTPUT);
   setPumpState(false);
 
-  // Home Servo at 0°
   moveServoSmoothly(0);
 
-  // Startup defaults to IDLE waiting for app schedule start or refresh
   currentStage = STAGE_IDLE;
-  broadcastMessage(F("{\"status\":\"AGROFLOW_V3_ONLINE\",\"relay\":\"K2_READY\",\"edition\":\"DualRail_Hybrid\"}"));
+  broadcastMessage(F("{\"status\":\"AGROFLOW_V3.1_LOOP_READY\",\"relay\":\"PIN8\"}"));
 }
 
 void loop() {
@@ -166,7 +166,7 @@ void loop() {
     processCommand(cmd);
   }
 
-  // 2. Auto-detach Servo (Zero hum & power safe)
+  // 2. Auto-detach Servo after rotation completes
   if (servoMoving && now >= servoMoveEndTime) {
     diverterServo.detach();
     servoMoving = false;
@@ -177,7 +177,7 @@ void loop() {
   int soilMoisturePct = map(rawSoil, 650, 300, 0, 100);
   soilMoisturePct = constrain(soilMoisturePct, 0, 100);
 
-  // 4. AUTOMATION STATE MACHINE
+  // 4. CONTINUOUS AUTOMATION STATE MACHINE
   int currentTDS = 0;
   int secondsLeft = 0;
   String stageName = "IDLE";
@@ -199,11 +199,11 @@ void loop() {
         secondsLeft = (DURATION_PUMP_ON - elapsed) / 1000 + 1;
         setPumpState(true);
       } else {
-        // 5 Seconds Complete -> Switch to PUMP_OFF
+        // 5s Pump ON Complete -> Switch to 5s Pump OFF & TDS Catch
         currentStage = STAGE_PUMP_OFF;
         stageStartTime = now;
         setPumpState(false);
-        broadcastMessage(F("{\"step\":\"PUMP_OFF_5S\",\"pump\":0}"));
+        broadcastMessage(F("{\"step\":\"PUMP_OFF_CATCH_5S\",\"pump\":0}"));
       }
       int rawTDS = analogRead(PIN_TDS);
       currentTDS = map(rawTDS, 0, 1023, 0, 1500);
@@ -212,40 +212,20 @@ void loop() {
     }
 
     case STAGE_PUMP_OFF: {
-      stageName = "PUMP_OFF";
+      stageName = "SAMPLING";
       unsigned long elapsed = now - stageStartTime;
       if (elapsed < DURATION_PUMP_OFF) {
         secondsLeft = (DURATION_PUMP_OFF - elapsed) / 1000 + 1;
         setPumpState(false);
-      } else {
-        // 5 Seconds Settling Complete -> Start 2-minute Sampling Window!
-        currentStage = STAGE_SAMPLING;
-        stageStartTime = now;
-        isLocked = false;
-        moveServoSmoothly(0); // Servo stays resting at 0° during sampling
-        broadcastMessage(F("{\"step\":\"SAMPLING_120S\",\"duration\":120}"));
-      }
-      int rawTDS = analogRead(PIN_TDS);
-      currentTDS = map(rawTDS, 0, 1023, 0, 1500);
-      if (currentTDS < 0) currentTDS = 0;
-      break;
-    }
-
-    case STAGE_SAMPLING: {
-      stageName = "SAMPLING";
-      unsigned long elapsed = now - stageStartTime;
-      if (elapsed < DURATION_SAMPLING) {
-        secondsLeft = (DURATION_SAMPLING - elapsed) / 1000 + 1;
         
-        // Live TDS tracking for display only
+        // Catch live TDS data during the 5-second window
         int rawTDS = analogRead(PIN_TDS);
         currentTDS = map(rawTDS, 0, 1023, 0, 1500);
         if (currentTDS < 0) currentTDS = 0;
-
-        // SERVO STAYS STRICTLY AT 0° DURING SAMPLING
       } else {
-        // 2 Minutes Finished -> LOCK & SINGLE DECISIVE MOVE!
-        currentStage = STAGE_LOCKED;
+        // 5 Seconds Catch Complete -> EVALUATE TDS & FIX SERVO!
+        currentStage = STAGE_HOLD;
+        stageStartTime = now;
         isLocked = true;
         
         int rawTDS = analogRead(PIN_TDS);
@@ -265,9 +245,24 @@ void loop() {
       break;
     }
 
-    case STAGE_LOCKED: {
+    case STAGE_HOLD: {
       stageName = "LOCKED";
       currentTDS = lockedTDS;
+      unsigned long elapsed = now - stageStartTime;
+      if (elapsed < DURATION_HOLD) {
+        secondsLeft = (DURATION_HOLD - elapsed) / 1000 + 1;
+      } else {
+        // 5s Hold Complete -> If End was not pressed, AUTO-REPEAT LOOP!
+        if (loopActive) {
+          currentStage = STAGE_PUMP_ON;
+          stageStartTime = now;
+          isLocked = false;
+          setPumpState(true);
+          broadcastMessage(F("{\"status\":\"LOOP_REPEAT\",\"step\":\"PUMP_ON_5S\",\"pump\":1}"));
+        } else {
+          currentStage = STAGE_IDLE;
+        }
+      }
       break;
     }
   }
