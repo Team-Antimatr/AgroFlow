@@ -103,6 +103,20 @@
       </div>
     </div>
 
+    <!-- Live Loop & Timer Banner (Appears when Cycle is Active) -->
+    <div id="loopStatusBar" class="hidden mt-3 bg-white/95 backdrop-blur-sm rounded-[20px] px-4 py-2.5 shadow-sm border border-emerald-200 flex items-center justify-between transition-all">
+      <div class="flex items-center gap-2">
+        <span id="loopDot" class="w-2.5 h-2.5 rounded-full bg-blue-500 animate-ping"></span>
+        <div>
+          <div id="loopStageLabel" class="text-[12px] font-semibold text-[#1e1e1e] leading-tight">Pump ON (Priming)</div>
+          <div id="loopDetailLabel" class="text-[10px] text-gray-500 leading-tight mt-0.5">TDS: 0 PPM | Valve: 0°</div>
+        </div>
+      </div>
+      <div id="loopTimerBadge" class="bg-[#007200] text-white text-[13px] font-bold px-3 py-1 rounded-[16px] tabular-nums shadow-sm">
+        5s
+      </div>
+    </div>
+
 
     <!-- ============================================================== -->
     <!-- VIEW 1: SCHEDULES SCREEN (Figma node 542:2)                     -->
@@ -355,6 +369,13 @@
     const aiSummaryDot = document.getElementById('aiSummaryDot');
     const aiSummarySubtext = document.getElementById('aiSummarySubtext');
 
+    // Live Loop Timer Banner
+    const loopStatusBar = document.getElementById('loopStatusBar');
+    const loopDot = document.getElementById('loopDot');
+    const loopStageLabel = document.getElementById('loopStageLabel');
+    const loopDetailLabel = document.getElementById('loopDetailLabel');
+    const loopTimerBadge = document.getElementById('loopTimerBadge');
+
     function logMsg(msg) {
       hwTerminalLogs.classList.remove('hidden');
       const div = document.createElement('div');
@@ -390,6 +411,7 @@
         aiSummaryDot.className = "inline-block w-2 h-2 rounded-full bg-gray-400";
         aiSummarySubtext.textContent = "System Idle / Offline";
         aiSummarySubtext.className = "text-gray-400 text-[11px] font-medium";
+        loopStatusBar.classList.add('hidden');
       }
     }
 
@@ -416,6 +438,33 @@
           } else {
             soilStatusMessage.textContent = "Soil moisture level is optimal for healthy crop growth";
           }
+        }
+
+        // Update Live Loop Timer Banner (Visible across all tabs)
+        if (data.stage && data.stage !== "IDLE") {
+          loopStatusBar.classList.remove('hidden');
+          const sec = (data.seconds_left !== undefined) ? data.seconds_left : 0;
+          const tdsVal = (data.tds !== undefined) ? data.tds : 0;
+          const servoVal = (data.servo !== undefined) ? data.servo : 0;
+          loopDetailLabel.textContent = `TDS: ${tdsVal} PPM | Servo: ${servoVal}°`;
+          loopTimerBadge.textContent = `${sec}s`;
+
+          if (data.stage === "PUMP_ON") {
+            loopDot.className = "w-2.5 h-2.5 rounded-full bg-blue-500 animate-ping";
+            loopStageLabel.textContent = "Pump ON (Water Flowing)";
+            loopTimerBadge.className = "bg-blue-600 text-white text-[13px] font-bold px-3 py-1 rounded-[16px] tabular-nums shadow-sm";
+          } else if (data.stage === "SAMPLING" || data.stage === "PUMP_OFF") {
+            loopDot.className = "w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping";
+            loopStageLabel.textContent = "Pump OFF — Catching TDS Data";
+            loopTimerBadge.className = "bg-amber-500 text-white text-[13px] font-bold px-3 py-1 rounded-[16px] tabular-nums shadow-sm";
+          } else if (data.stage === "LOCKED") {
+            const isFilter = servoVal >= 45;
+            loopDot.className = isFilter ? "w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" : "w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse";
+            loopStageLabel.textContent = isFilter ? "Valve Fixed: 90° Bio-Filter" : "Valve Fixed: 0° Clean Crop";
+            loopTimerBadge.className = "bg-[#007200] text-white text-[13px] font-bold px-3 py-1 rounded-[16px] tabular-nums shadow-sm";
+          }
+        } else if (data.stage === "IDLE") {
+          loopStatusBar.classList.add('hidden');
         }
 
         // Update TDS & Flow on View 2

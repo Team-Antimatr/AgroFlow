@@ -87,6 +87,7 @@ void startFullCycle() {
   loopActive = true;
   currentStage = STAGE_PUMP_ON;
   stageStartTime = millis();
+  lastTelemetryTime = 0; // Instant UI update
   isLocked = false;
   moveServoSmoothly(0); // Reset servo to 0° at cycle start
   setPumpState(true);   // Start Pump for 5s
@@ -97,6 +98,7 @@ void startFullCycle() {
 void stopCycle() {
   loopActive = false;
   currentStage = STAGE_IDLE;
+  lastTelemetryTime = 0; // Instant UI update
   setPumpState(false);
   moveServoSmoothly(0);
   isLocked = false;
@@ -267,8 +269,8 @@ void loop() {
     }
   }
 
-  // 5. Telemetry Broadcast (Every 1 Second)
-  if (now - lastTelemetryTime >= 1000) {
+  // 5. Telemetry Broadcast (Every 500ms for crisp frontend countdown timer)
+  if (now - lastTelemetryTime >= 500) {
     lastTelemetryTime = now;
     int filterActive = (currentServoAngle == 90) ? 1 : 0;
     float flowVal = mainPumpActive ? 1.8 : 0.0;
