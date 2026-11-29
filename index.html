@@ -478,6 +478,9 @@
           await serialWriter.write(encoder.encode(cmd + "\n"));
         } catch (e) {
           logMsg("Serial TX Error: " + e.message);
+          serialWriter = null;
+          setConnectedUI(false);
+          hwModal.classList.remove('hidden');
         }
       } else if (bleCharacteristic) {
         try {
@@ -485,7 +488,13 @@
           await bleCharacteristic.writeValue(encoder.encode(cmd + "\n"));
         } catch (e) {
           logMsg("BLE TX Error: " + e.message);
+          bleCharacteristic = null;
+          setConnectedUI(false);
+          hwModal.classList.remove('hidden');
         }
+      } else {
+        hwModal.classList.remove('hidden');
+        logMsg("Not connected! Please connect hardware first.");
       }
     }
 
@@ -496,6 +505,10 @@
         return;
       }
       try {
+        if (activePort) {
+          try { await activePort.close(); } catch (_) {}
+          activePort = null;
+        }
         logMsg("Requesting Serial COM port...");
         activePort = await navigator.serial.requestPort();
         await activePort.open({ baudRate: 9600 });
@@ -527,6 +540,10 @@
         }
       } catch (err) {
         logMsg("Serial Error: " + err.message);
+      } finally {
+        serialWriter = null;
+        serialReader = null;
+        activePort = null;
         setConnectedUI(false);
       }
     });
@@ -587,7 +604,7 @@
     // Start / End Buttons (App Schedule Automation Trigger)
     startBtns.forEach(btn => {
       btn.addEventListener('click', () => {
-        sendCommand("CMD:SCHEDULE:START");
+        sendCommand("1");
         btn.classList.add('scale-95');
         setTimeout(() => btn.classList.remove('scale-95'), 150);
       });
@@ -595,7 +612,7 @@
 
     endBtns.forEach(btn => {
       btn.addEventListener('click', () => {
-        sendCommand("CMD:SCHEDULE:END");
+        sendCommand("0");
         btn.classList.add('scale-95');
         setTimeout(() => btn.classList.remove('scale-95'), 150);
       });
