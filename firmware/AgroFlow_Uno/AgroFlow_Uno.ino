@@ -54,16 +54,19 @@ int lockedTDS                  = 0;
 bool isLocked                  = false;
 bool mainPumpActive            = false;
 
-// --- Smooth Servo Movement with Auto-Detach ---
+// --- Smooth Servo Movement with Auto-Detach (90° Anti-Clockwise Diversion) ---
+// Logical 0° (Clean/Idle) -> Physical 90° | Logical 90° (Bio-Filter) -> Physical 0°
+// Moving 90° -> 0° rotates 90° Anti-Clockwise!
 void moveServoSmoothly(int targetAngle) {
   targetAngle = (targetAngle >= 45) ? 90 : 0;
   
   if (targetAngle != currentServoAngle) {
     currentServoAngle = targetAngle;
+    int physicalAngle = (currentServoAngle == 90) ? 0 : 90; // Inverted for Anti-Clockwise 90°
     if (!diverterServo.attached()) {
       diverterServo.attach(PIN_SERVO);
     }
-    diverterServo.write(currentServoAngle);
+    diverterServo.write(physicalAngle);
     servoMoveEndTime = millis() + 600;
     servoMoving = true;
   }
