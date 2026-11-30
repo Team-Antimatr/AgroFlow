@@ -152,11 +152,11 @@
       <!-- Schedules Section -->
       <div class="mt-5 space-y-4 pb-6 flex-1">
         
-        <!-- Schedule Card 1: 7:54 AM -->
+        <!-- Schedule Card 1: Live Current Time -->
         <div class="bg-white h-[82px] rounded-[30px] px-5 py-3 shadow-[2px_2px_6px_rgba(0,0,0,0.12)] flex items-center justify-between">
           <div>
-            <div class="text-[#1e1e1e] text-[24px] font-medium leading-none">7:54 AM</div>
-            <div class="text-[#1e1e1e] text-[10px] font-normal mt-1 opacity-90">Morning Routine</div>
+            <div id="currentScheduleTime" class="text-[#1e1e1e] text-[24px] font-medium leading-none">--:--</div>
+            <div class="text-[#007200] text-[10px] font-medium mt-1">Current Schedule</div>
           </div>
           <div class="flex items-center gap-2">
             <button class="btnStart bg-[#007200] hover:bg-[#005c00] text-white text-[12px] font-medium w-[74px] h-[48px] rounded-[24px] transition active:scale-95 flex items-center justify-center cursor-pointer shadow-sm">
@@ -168,11 +168,11 @@
           </div>
         </div>
 
-        <!-- Schedule Card 2: 8:30 AM -->
+        <!-- Schedule Card 2: AI Predicted Next Water Timeline -->
         <div class="bg-white h-[82px] rounded-[30px] px-5 py-3 shadow-[2px_2px_6px_rgba(0,0,0,0.12)] flex items-center justify-between">
           <div>
-            <div class="text-[#1e1e1e] text-[24px] font-medium leading-none">8:30 AM</div>
-            <div class="text-[#1e1e1e] text-[10px] font-normal mt-1 opacity-90">Commute</div>
+            <div id="aiNextTime" class="text-gray-400 text-[24px] font-medium leading-none">--:--</div>
+            <div id="aiNextLabel" class="text-[#1e1e1e] text-[10px] font-normal mt-1 opacity-75">AI Next Watering (Offline)</div>
           </div>
           <div class="flex items-center gap-2">
             <button class="btnStart bg-[#007200] hover:bg-[#005c00] text-white text-[12px] font-medium w-[74px] h-[48px] rounded-[24px] transition active:scale-95 flex items-center justify-center cursor-pointer shadow-sm">
@@ -184,11 +184,11 @@
           </div>
         </div>
 
-        <!-- Schedule Card 3: 9:00 AM -->
+        <!-- Schedule Card 3: Follow-Up AI Irrigation Cycle -->
         <div class="bg-white h-[82px] rounded-[30px] px-5 py-3 shadow-[2px_2px_6px_rgba(0,0,0,0.12)] flex items-center justify-between">
           <div>
-            <div class="text-[#1e1e1e] text-[24px] font-medium leading-none">9:00 AM</div>
-            <div class="text-[#1e1e1e] text-[10px] font-normal mt-1 opacity-90">Work Hours</div>
+            <div id="aiThirdTime" class="text-gray-400 text-[24px] font-medium leading-none">--:--</div>
+            <div id="aiThirdLabel" class="text-[#1e1e1e] text-[10px] font-normal mt-1 opacity-75">AI Follow-up Cycle</div>
           </div>
           <div class="flex items-center gap-2">
             <button class="btnStart bg-[#007200] hover:bg-[#005c00] text-white text-[12px] font-medium w-[74px] h-[48px] rounded-[24px] transition active:scale-95 flex items-center justify-center cursor-pointer shadow-sm">
@@ -361,6 +361,28 @@
     const startBtns = document.querySelectorAll('.btnStart');
     const endBtns = document.querySelectorAll('.btnEnd');
 
+    // Dynamic Current Time & AI Predicted Schedule Cards
+    const currentScheduleTime = document.getElementById('currentScheduleTime');
+    const aiNextTime = document.getElementById('aiNextTime');
+    const aiNextLabel = document.getElementById('aiNextLabel');
+    const aiThirdTime = document.getElementById('aiThirdTime');
+    const aiThirdLabel = document.getElementById('aiThirdLabel');
+
+    function formatClockTime(dateObj) {
+      return dateObj.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    }
+
+    function formatFutureTime(minutesToAdd) {
+      const future = new Date(Date.now() + minutesToAdd * 60000);
+      return formatClockTime(future);
+    }
+
+    function updateCurrentClock() {
+      currentScheduleTime.textContent = formatClockTime(new Date());
+    }
+    updateCurrentClock();
+    setInterval(updateCurrentClock, 5000);
+
     // View 2 (AquaTDS)
     const tdsNumber = document.getElementById('tdsNumber');
     const meterCircleFill = document.getElementById('meterCircleFill');
@@ -412,6 +434,14 @@
         aiSummarySubtext.textContent = "System Idle / Offline";
         aiSummarySubtext.className = "text-gray-400 text-[11px] font-medium";
         loopStatusBar.classList.add('hidden');
+
+        // Zero state for AI Predicted Schedule Cards
+        aiNextTime.textContent = "--:--";
+        aiNextTime.className = "text-gray-400 text-[24px] font-medium leading-none";
+        aiNextLabel.textContent = "AI Next Watering (Offline)";
+        aiThirdTime.textContent = "--:--";
+        aiThirdTime.className = "text-gray-400 text-[24px] font-medium leading-none";
+        aiThirdLabel.textContent = "AI Follow-up Cycle";
       }
     }
 
@@ -433,10 +463,28 @@
 
           if (data.moisture < 35) {
             soilStatusMessage.textContent = "The Moisture of soil is dry please start the pump";
+            aiNextTime.textContent = formatFutureTime(5);
+            aiNextTime.className = "text-[#fa0606] text-[24px] font-medium leading-none";
+            aiNextLabel.textContent = `AI Predict: Dry (${data.moisture}%) • Urgent`;
+            aiThirdTime.textContent = formatFutureTime(240);
+            aiThirdTime.className = "text-[#1e1e1e] text-[24px] font-medium leading-none";
+            aiThirdLabel.textContent = "AI Follow-up (+4 hrs)";
           } else if (data.moisture > 65) {
             soilStatusMessage.textContent = "Soil is saturated with water, optimal hydration reached";
+            aiNextTime.textContent = formatFutureTime(360);
+            aiNextTime.className = "text-[#007200] text-[24px] font-medium leading-none";
+            aiNextLabel.textContent = `AI Predict: Wet (${data.moisture}%) • Delay 6h`;
+            aiThirdTime.textContent = formatFutureTime(720);
+            aiThirdTime.className = "text-[#1e1e1e] text-[24px] font-medium leading-none";
+            aiThirdLabel.textContent = "AI Next Cycle (+12 hrs)";
           } else {
             soilStatusMessage.textContent = "Soil moisture level is optimal for healthy crop growth";
+            aiNextTime.textContent = formatFutureTime(180);
+            aiNextTime.className = "text-[#007200] text-[24px] font-medium leading-none";
+            aiNextLabel.textContent = `AI Predict: Optimal (${data.moisture}%) • +3h`;
+            aiThirdTime.textContent = formatFutureTime(480);
+            aiThirdTime.className = "text-[#1e1e1e] text-[24px] font-medium leading-none";
+            aiThirdLabel.textContent = "AI Evening Cycle (+8 hrs)";
           }
         }
 
