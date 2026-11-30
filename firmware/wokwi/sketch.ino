@@ -82,7 +82,10 @@ void setPumpState(bool turnOn) {
 
 void broadcastMessage(const String& msg) {
   Serial.println(msg);
-  btSerial.println(msg);
+  // Prevent SoftwareSerial from interrupting Servo Timer1 PWM while servo is moving
+  if (!servoMoving) {
+    btSerial.println(msg);
+  }
 }
 
 // --- Start Continuous Loop ---
@@ -201,10 +204,10 @@ void loop() {
       stageName = "PUMP_ON";
       unsigned long elapsed = now - stageStartTime;
       if (elapsed < DURATION_PUMP_ON) {
-        secondsLeft = (DURATION_PUMP_ON - elapsed) / 1000 + 1;
+        secondsLeft = (DURATION_PUMP_ON - elapsed - 1) / 1000 + 1;
         setPumpState(true);
       } else {
-        // 5s Pump ON Complete -> Switch to 5s Pump OFF & TDS Catch
+        // 10s Pump ON Complete -> Switch to 5s Pump OFF & TDS Catch
         currentStage = STAGE_PUMP_OFF;
         stageStartTime = now;
         setPumpState(false);
@@ -220,7 +223,7 @@ void loop() {
       stageName = "SAMPLING";
       unsigned long elapsed = now - stageStartTime;
       if (elapsed < DURATION_PUMP_OFF) {
-        secondsLeft = (DURATION_PUMP_OFF - elapsed) / 1000 + 1;
+        secondsLeft = (DURATION_PUMP_OFF - elapsed - 1) / 1000 + 1;
         setPumpState(false);
         
         // Catch live TDS data during the 5-second window
@@ -255,15 +258,16 @@ void loop() {
       currentTDS = lockedTDS;
       unsigned long elapsed = now - stageStartTime;
       if (elapsed < DURATION_HOLD) {
-        secondsLeft = (DURATION_HOLD - elapsed) / 1000 + 1;
+        secondsLeft = (DURATION_HOLD - elapsed - 1) / 1000 + 1;
       } else {
         // 5s Hold Complete -> If End was not pressed, AUTO-REPEAT LOOP!
         if (loopActive) {
           currentStage = STAGE_PUMP_ON;
           stageStartTime = now;
           isLocked = false;
+          moveServoSmoothly(0); // Reset servo cleanly for fresh cycle
           setPumpState(true);
-          broadcastMessage(F("{\"status\":\"LOOP_REPEAT\",\"step\":\"PUMP_ON_5S\",\"pump\":1}"));
+          broadcastMessage(F("{\"status\":\"LOOP_REPEAT\",\"step\":\"PUMP_ON_10S\",\"pump\":1}"));
         } else {
           currentStage = STAGE_IDLE;
         }
