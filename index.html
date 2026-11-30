@@ -525,9 +525,9 @@
           meterCircleFill.style.strokeDashoffset = offset;
 
           if (data.stage === "PUMP_ON") {
-            aiSummaryText.textContent = "Schedule Active: 5V Submersible Pump running for 5s to circulate water through chamber.";
+            aiSummaryText.textContent = "Schedule Active: 5V Submersible Pump running for 10s to circulate water through chamber.";
             aiSummaryDot.className = "inline-block w-2 h-2 rounded-full bg-blue-500 animate-pulse";
-            aiSummarySubtext.textContent = `Pump Priming (${data.seconds_left || 5}s)`;
+            aiSummarySubtext.textContent = `Pump Priming (${data.seconds_left || 10}s)`;
             aiSummarySubtext.className = "text-blue-600 text-[11px] font-medium";
           } else if (data.stage === "PUMP_OFF") {
             aiSummaryText.textContent = "Pump paused for 5s. Stabilizing water level and settling turbulence over the TDS probe.";
@@ -535,7 +535,7 @@
             aiSummarySubtext.textContent = `Stabilizing Flow (${data.seconds_left || 5}s)`;
             aiSummarySubtext.className = "text-amber-600 text-[11px] font-medium";
           } else if (data.stage === "SAMPLING") {
-            aiSummaryText.textContent = `2-Minute Sampling in progress (${data.seconds_left || 0}s remaining). Smart Diverter Valve resting at 0°. Real-time soil moisture live.`;
+            aiSummaryText.textContent = `TDS Sampling in progress (${data.seconds_left || 0}s remaining). Real-time soil moisture live.`;
             aiSummaryDot.className = "inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse";
             aiSummarySubtext.textContent = `Sampling Active (${data.seconds_left || 0}s)`;
             aiSummarySubtext.className = "text-emerald-600 text-[11px] font-medium";
