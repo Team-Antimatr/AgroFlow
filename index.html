@@ -295,6 +295,9 @@
         <button id="btnConnectBle" class="w-full border border-[#007200] text-[#007200] hover:bg-emerald-50 text-[13px] font-medium py-3 px-4 rounded-[20px] transition active:scale-95 flex items-center justify-center gap-2 cursor-pointer">
           📶 Bluetooth Wireless (HC-05)
         </button>
+        <button id="btnDisconnectHw" class="hidden w-full bg-[#fa0606] hover:bg-red-700 text-white text-[13px] font-medium py-3 px-4 rounded-[20px] transition active:scale-95 flex items-center justify-center gap-2 cursor-pointer shadow">
+          ❌ Disconnect USB / Bluetooth
+        </button>
       </div>
 
       <div id="hwTerminalLogs" class="bg-gray-900 text-emerald-400 text-[11px] font-mono p-3 rounded-[16px] h-24 overflow-y-auto hidden">
@@ -348,6 +351,7 @@
     const closeHwModal = document.getElementById('closeHwModal');
     const btnConnectSerial = document.getElementById('btnConnectSerial');
     const btnConnectBle = document.getElementById('btnConnectBle');
+    const btnDisconnectHw = document.getElementById('btnDisconnectHw');
     const hwTerminalLogs = document.getElementById('hwTerminalLogs');
     const statusPill = document.getElementById('statusPill');
     const statusText = document.getElementById('statusText');
@@ -408,13 +412,15 @@
 
     function setConnectedUI(connected, label = "Online & Connected") {
       if (connected) {
-        statusPill.className = "border border-[#007200] bg-white/70 backdrop-blur-sm text-[#007200] text-[12px] font-medium h-[31px] px-3 rounded-[30px] shadow-[0px_1px_4px_rgba(0,0,0,0.15)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors";
+        statusPill.className = "border border-[#007200] bg-white/70 backdrop-blur-sm text-[#007200] text-[12px] font-medium h-[31px] px-3 rounded-[30px] shadow-[0px_1px_4px_rgba(0,0,0,0.15)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer";
         statusText.textContent = label;
         statusDot.className = "w-2 h-2 rounded-full bg-emerald-500 animate-pulse";
+        btnDisconnectHw.classList.remove('hidden');
       } else {
-        statusPill.className = "border border-gray-400 bg-white/70 backdrop-blur-sm text-gray-500 text-[12px] font-medium h-[31px] px-3 rounded-[30px] shadow-[0px_1px_4px_rgba(0,0,0,0.15)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors";
+        statusPill.className = "border border-gray-400 bg-white/70 backdrop-blur-sm text-gray-500 text-[12px] font-medium h-[31px] px-3 rounded-[30px] shadow-[0px_1px_4px_rgba(0,0,0,0.15)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer";
         statusText.textContent = "Offline";
         statusDot.className = "w-2 h-2 rounded-full bg-gray-400";
+        btnDisconnectHw.classList.add('hidden');
         
         // Zero state when offline
         soilPercentage.textContent = "0%";
@@ -447,7 +453,38 @@
 
     // Modal Handlers
     btnConnectHw.addEventListener('click', () => hwModal.classList.remove('hidden'));
+    statusPill.addEventListener('click', () => hwModal.classList.remove('hidden'));
     closeHwModal.addEventListener('click', () => hwModal.classList.add('hidden'));
+
+    // Disconnect USB / Bluetooth Handler
+    btnDisconnectHw.addEventListener('click', async () => {
+      try {
+        if (serialReader) {
+          try { await serialReader.cancel(); } catch (_) {}
+          try { serialReader.releaseLock(); } catch (_) {}
+          serialReader = null;
+        }
+        if (serialWriter) {
+          try { serialWriter.releaseLock(); } catch (_) {}
+          serialWriter = null;
+        }
+        if (activePort) {
+          try { await activePort.close(); } catch (_) {}
+          activePort = null;
+        }
+        if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
+          try { bleDevice.gatt.disconnect(); } catch (_) {}
+        }
+        bleDevice = null;
+        bleCharacteristic = null;
+        logMsg("Hardware Disconnected cleanly.");
+        setConnectedUI(false);
+        setTimeout(() => hwModal.classList.add('hidden'), 500);
+      } catch (err) {
+        logMsg("Disconnect error: " + err.message);
+        setConnectedUI(false);
+      }
+    });
 
     // Handle Incoming Live Telemetry Packet
     function handleIncomingJson(str) {
