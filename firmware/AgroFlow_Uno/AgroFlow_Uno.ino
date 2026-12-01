@@ -46,9 +46,9 @@ AutomationStage currentStage   = STAGE_IDLE;
 unsigned long stageStartTime   = 0;
 bool loopActive                = false;
 
-const unsigned long DURATION_PUMP_ON  = 10000; // 10 seconds Pump ON
-const unsigned long DURATION_PUMP_OFF = 5000;  // 5 seconds Pump OFF + TDS Catch
-const unsigned long DURATION_HOLD     = 5000;  // 5 seconds Hold before next cycle
+const unsigned long DURATION_PUMP_ON  = 5000; // 5 seconds Pump ON
+const unsigned long DURATION_PUMP_OFF = 5000; // 5 seconds Pump OFF + TDS Catch
+const unsigned long DURATION_HOLD     = 5000; // 5 seconds Hold before next cycle
 
 int lockedTDS                  = 0;
 bool isLocked                  = false;
