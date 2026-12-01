@@ -65,10 +65,15 @@ void moveServoSmoothly(int targetAngle) {
   }
 }
 
-// --- Relay Control + Onboard Blue LED Mirror ---
+// --- Relay Control (Open-Drain for 5V Active-LOW Relay on 3.3V ESP32) + Blue LED ---
 void setPumpState(bool turnOn) {
   mainPumpActive = turnOn;
-  digitalWrite(PIN_RELAY, turnOn ? RELAY_ACTIVE : RELAY_INACTIVE);
+  if (turnOn) {
+    pinMode(PIN_RELAY, OUTPUT);
+    digitalWrite(PIN_RELAY, LOW);  // Sink to 0V -> Relay 100% ON
+  } else {
+    pinMode(PIN_RELAY, INPUT);     // High-Z (Open) -> 0mA -> Relay 100% OFF!
+  }
   digitalWrite(PIN_LED, turnOn ? HIGH : LOW); // Blue LED turns ON when Relay is ON
 }
 
