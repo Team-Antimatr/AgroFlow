@@ -611,7 +611,7 @@
         await activePort.open({ baudRate: 9600 });
         
         const textDecoder = new TextDecoderStream();
-        activePort.readable.pipeTo(textDecoder.writable).catch(() => {});
+        activePort.readable.pipeTo(textDecoder.writable);
         serialReader = textDecoder.readable.getReader();
         serialWriter = activePort.writable.getWriter();
 
