@@ -1,0 +1,27 @@
+# =========================================================================
+# AgroFlow AI (AquaFlow AI) — New Computer Requirements & Setup Guide
+# =========================================================================
+#
+# 1. TO RUN THE LIVE WEB APP & HARDWARE (Exhibition / Demo):
+#    - Browser: Google Chrome or Microsoft Edge (Desktop/Android)
+#               * Required for Web Serial API (USB / OTG connection)
+#    - USB Driver (for ESP32): Silicon Labs CP210x Universal Windows Driver
+#               * Download: https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers?tab=downloads
+#    - Live App URL: https://agroflow-ai-project.web.app
+#
+# 2. TO EDIT / UPLOAD FIRMWARE (Optional — only if modifying code):
+#    - Arduino IDE (v2.3+ recommended)
+#    - ESP32 Board Manager URL (File -> Preferences -> Additional Boards Manager URLs):
+#      https://espressif.github.io/arduino-esp32/package_esp32_index.json
+#    - Board Selection: "ESP32 Dev Module" (Baud Rate: 9600)
+#    - External Arduino Libraries Needed: NONE (Zero-library ESP32 firmware!)
+#      * (If using legacy Arduino Uno firmware: Servo.h + SoftwareSerial.h are built-in)
+#
+# 3. TO DEPLOY WEB APP TO FIREBASE HOSTING (Optional):
+#    - Node.js (v18+) & Firebase CLI: npm install -g firebase-tools
+#
+# 4. PYTHON DEPENDENCIES (for generating circuit diagram PNG/SVG files):
+#    Install via: pip install -r requirements.txt
+# =========================================================================
+
+matplotlib>=3.7.0
