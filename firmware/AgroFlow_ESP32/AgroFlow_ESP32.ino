@@ -160,7 +160,7 @@ void loop() {
 
   // 2. SOIL MOISTURE: ALWAYS 100% LIVE (12-bit ESP32 ADC: 0..4095)
   int rawSoil = analogRead(PIN_SOIL);
-  int soilMoisturePct = map(rawSoil, 3500, 1400, 0, 100);
+  int soilMoisturePct = map(rawSoil, 3450, 2200, 0, 100);
   soilMoisturePct = constrain(soilMoisturePct, 0, 100);
 
   // 3. CONTINUOUS AUTOMATION STATE MACHINE
