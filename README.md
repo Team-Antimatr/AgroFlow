@@ -1,7 +1,8 @@
-# AgroFlow AI
-### Smart Water Filtration & Precision Fertigation Unit
+# AgroFlow AI (AquaFlow AI)
+### Smart Water Filtration & Precision Irrigation Unit
 
-**Status:** Active Development | **Milestone:** Paid Milestone | **Hardware:** Arduino Uno & IoT | **App:** Android CLI & Firebase
+**Live Web App:** https://agroflow-ai-project.web.app  
+**Status:** Completed (Exhibition Ready) | **Hardware:** ESP32 & IoT | **Hosting:** Firebase Hosting
 
 ---
 
